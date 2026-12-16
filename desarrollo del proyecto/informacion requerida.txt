@@ -1,0 +1,17 @@
+Información faltante
+• Metodología y secuencia de desarrollo tipo o enfoque metodológico seguido (p. ej., desarrollo iterativoincremental, prototipado, pruebas modulares y validación en planta) y el orden cronológico o por etapas en que se ejecutaron las actividades (desde el análisis de la fixtura y comandos hasta la validación y documentaciónVJIConfluence).
+• Detalles técnicos específicos de implementación estructura y campos de buttons.json, limits.json y grupos del dashboard; lógica exacta del módulo Analysis para Check AB Connection (qué indicadores físicos y patrones de log evalúa); funcionamiento detallado del modo local (cómo almacenalee límites y configuraciones cuando SAPME no está disponible); y estructura del reporte HTML generado.
+• Evidencias gráficastécnicas a intercalar diagramas de arquitecturaflujo, capturas de interfaz, ejemplos de logsRegex, extractos de JSON o esquemas de documentaciónVJIConfluence que desees insertar o referenciar en el capítulo.
+• Otras actividades realizadas confirmación de si realizaste actividades distintas al proyecto del ATS que deban incluirse en una sección separada titulada Otras Actividades Realizadas.
+Preguntas específicas
+1. ¿Qué secuencia de etapas o fases seguiste para desarrollar el ATS desde cero (por ejemplo levantamiento de comandos y arquitectura de la fixtura, base MVCQThreadPool y repositorios JSON, comunicación serial y detección ABCB, parsingvalidación y modo local, análisis de Check AB Connection y reportes HTML, y finalmente validación y documentaciónVJIConfluence)
+2. ¿Cómo operaron en la práctica el modo local (cuando SAPME no estaba disponible), el análisis automático de Check AB Connection y la configuración externa en buttons.json  limits.json
+3. ¿Qué diagramas, capturas, tablas o evidencias técnicas del reporte de avance o de tu trabajo cuentas para intercalar en este capítulo y en qué orden conviene ubicarlos
+4. ¿Realizaste otras actividades o proyectos paralelos en el área de Análisis y Retrabajo que deban agruparse bajo el apartado Otras Actividades Realizadas, o todo el capítulo corresponde al desarrollo del ATS
+Evidencia actual
+• Documento Reporte_Avance_ATS.docx (arquitectura MVCPySide6, QThreadPool, repositorios JSON, flujo serial UARTCOM, diagrama de secuencia ATS–CB–AB–FPGA, subsistemas, distinción infraestructura vs. aportación propia, demostración con COM15COM16, pruebas CPUDDRPCIeUARTGPIOLinuxUSB, reporte HTML y mejoras).
+• Guía para elaborar el Informe Técnico de Residencia Profesional del ITQ (guiainformetecnico.pdf) y plantilla de informe.
+Evidencia recomendada
+• Diagrama de arquitectura del sistema ATS (capas MVC, servicios, repositorios y flujo de datos) y diagrama de secuencia de comunicación con la fixtura (ABCBFPGA).
+• Capturas de pantalla o ejemplos representativos de los archivos JSON, del parsingRegex, del módulo Check AB Connection, del modo local y del reporte HTML generado (cuidando no exponer datos sensibles o confidenciales).
+• Registros o evidencias de la documentación técnica, VJI y espacio en Confluence.

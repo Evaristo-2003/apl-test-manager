@@ -41,7 +41,7 @@ class TestService:
         if self.on_progress:
             self.on_progress(current, total)
     
-    def execute_test(self, button: dict) -> TestResult:
+    def execute_test(self, button: dict, usb_mode: str = "USB3") -> TestResult:
         """Ejecuta una prueba individual"""
         label = button['label']
         action = button['action']
@@ -58,7 +58,8 @@ class TestService:
         
         try:
             if test_type == 'single':
-                result = self._execute_single(button, result)
+                # Pasamos el usb_mode a _execute_single
+                result = self._execute_single(button, result, usb_mode)
             elif test_type == 'sequence':
                 result = self._execute_sequence(button, result)
             elif test_type == 'sequence_buttons':
@@ -75,8 +76,9 @@ class TestService:
         self._log(f" FINALIZADO: {label} - {result.status}")
         
         return result
+ 
     
-    def _execute_single(self, button: dict, result: TestResult) -> TestResult:
+    def _execute_single(self, button: dict, result: TestResult, usb_mode: str = "USB3") -> TestResult:
         """Ejecuta prueba tipo single"""
         action = button['action']
         cmd = action['cmd']
@@ -98,8 +100,8 @@ class TestService:
             
         result.raw_response = response
         
-        # Parsear
-        parsed = self.parser.parse(response, label)
+        # Parsear (¡Aquí pasamos el usb_mode!)
+        parsed = self.parser.parse(response, label, usb_mode=usb_mode)
         result.parsed_data = parsed.__dict__ if parsed else {}
         
         # Verificar

@@ -106,6 +106,10 @@ class AnalysisView(QWidget):
         # --------------------------
         actions_layout = QHBoxLayout()
 
+        self.btn_reset_abl = QPushButton("RESET MODE 04 (ABL)")
+        self.btn_reset_abl.setStyleSheet(AppStyles.RUN_ALL_BUTTON)
+        self.btn_reset_abl.setFixedHeight(28)
+
         self.btn_refresh_ports = QPushButton("REFRESH PORTS")
         self.btn_refresh_ports.setStyleSheet(AppStyles.RUN_ALL_BUTTON)
         self.btn_refresh_ports.setFixedHeight(28)
@@ -132,7 +136,7 @@ class AnalysisView(QWidget):
         actions_layout.addWidget(self.btn_clear_terminal)
         actions_layout.addWidget(self.btn_save_log)
         actions_layout.addWidget(self.btn_disconnect)
-
+        actions_layout.addWidget(self.btn_reset_abl)
         layout.addLayout(actions_layout)
 
         # --------------------------
@@ -298,7 +302,8 @@ class AnalysisView(QWidget):
         self.btn_save_log.clicked.connect(self.save_log)
         self.btn_disconnect.clicked.connect(self.disconnect_all)
         self.btn_clear_terminal.clicked.connect(self.clear_terminal)
-
+        self.btn_reset_abl.clicked.connect(self.reset_mode_04_abl)
+ 
     # ============================================================
     # UTILIDADES
     # ============================================================
@@ -311,11 +316,32 @@ class AnalysisView(QWidget):
         self.ab_combo.addItems(ports)
 
     def refresh_ports(self):
-        """Refresca la lista de puertos disponibles."""
-        ports = SerialAdapter.get_available_ports()
+        """Refresca la lista de puertos con reintentos automáticos para Windows."""
+        self.cb_console.append("\n[REFRESH] Buscando puertos COM...")
+        self.ab_console.append("\n[REFRESH] Buscando puertos COM...")
+        # Forzamos a Qt a mostrar el mensaje antes de que el bucle bloquee la UI
+        from PySide6.QtWidgets import QApplication
+        QApplication.processEvents()
+        ports = []
+        max_intentos = 5
+        espera_segundos = 0.5
+        # Bucle de reintento: Si no hay puertos, espera y vuelve a intentar
+        for intento in range(max_intentos):
+            ports = SerialAdapter.get_available_ports()
+            if ports:
+                break # Si encontramos puertos, salimos del bucle inmediatamente
+            self.cb_console.append(f"[REFRESH] No se detectaron puertos (Intento {intento + 1}/{max_intentos}). Esperando al SO...")
+            QApplication.processEvents()
+            time.sleep(espera_segundos)
+        # Cargamos los puertos encontrados en los combos
         self.set_ports(ports)
-        self.cb_console.append(f"Available ports: {ports}")
-        self.ab_console.append(f"Available ports: {ports}")
+        # Logueamos el resultado final
+        if ports:
+            self.cb_console.append(f"[REFRESH] Puertos encontrados: {ports}")
+            self.ab_console.append(f"[REFRESH] Puertos encontrados: {ports}")
+        else:
+            self.cb_console.append("[REFRESH] No se encontraron puertos COM después de esperar. Verifica la conexión física.")
+            self.ab_console.append("[REFRESH] No se encontraron puertos COM después de esperar. Verifica la conexión física.")
 
     # ============================================================
     # CONEXIÓN
@@ -534,15 +560,68 @@ class AnalysisView(QWidget):
         self._diag_timer = QTimer(self)
         self._diag_timer.timeout.connect(self._check_ab_log_realtime)
         self._diag_timer.start(2000)  # Revisar cada 2 segundos
+    # ============================================================
+    # CHECK AB LOG REALTIME
+    # ============================================================
 
+    def reset_mode_04_abl(self):
+        """Guía al operador paso a paso para recuperar la fixtura del Modo 04."""
+        from PySide6.QtWidgets import QMessageBox
+        import time
+        from core.ui.workers.fixture_worker import FixtureWorker
+        from PySide6.QtCore import QThreadPool
+        # --- PASO 1: Instrucciones iniciales ---
+        msg1 = QMessageBox()
+        msg1.setIcon(QMessageBox.Warning)
+        msg1.setWindowTitle("Recuperación Modo 04 - Paso 1")
+        msg1.setText("<b>Preparación de Hardware</b>")
+        msg1.setInformativeText(
+            "Para reprogramar la ABL, sigue estos pasos:\n\n"
+            "1. Apagar la fixtura con el Switch SW1.\n"
+            "2. Retirar la LGA de la fixtura.\n"
+            "3. Encender la fixtura (SW1) SIN la LGA.\n\n"
+            "¿Ya realizaste estos pasos y la CB ha terminado su secuencia de inicio?"
+        )
+        msg1.setStandardButtons(QMessageBox.Yes | QMessageBox.No)
+        msg1.setDefaultButton(QMessageBox.No)
+        if msg1.exec() != QMessageBox.Yes:
+            return
+        if not self.cb_adapter.is_connected():
+            self.cb_console.append("\n[ERROR] La CB no está conectada. Verifica el puerto COM.\n")
+            QMessageBox.critical(self, "Error", "La CB no está conectada.")
+            return
+        # --- PASO 2: Ejecución automática ---
+        self.cb_console.append("\n==========================================")
+        self.cb_console.append("INICIANDO PROTOCOLO DE RECUPERACIÓN (MODO 04)")
+        self.cb_console.append("==========================================\n")
+        def process_reset():
+            try:
+                # 1. Matar el WSSC (Requisito indispensable)
+                self.cb_console.append("[CB] Enviando hotkey_wssc.sh 0...")
+                self.cb_adapter.execute_command("hotkey_wssc.sh 0")
+                # Pausa para que la CB procese
+                time.sleep(1.5)
+                # 2. Mandar el comando de reprogramación exacto
+                comando = "prog_abl.sh abl abl_2027.bin"
+                self.cb_console.append(f"[CB] Enviando comando de reprogramación: {comando}")
+                self.cb_adapter.execute_command(comando)
+                self.cb_console.append("[CB] Esperando a que termine la reprogramación...")
+                # Damos un tiempo prudente para que el script corra
+                time.sleep(10)
+                self.cb_console.append("\n COMANDO ENVIADO. Verifica la consola de la CB para confirmar que terminó al 100%.")
+                self.cb_console.append("Al terminar, apaga la fixtura, coloca la nueva LGA y vuelve a conectar.\n")
+            except Exception as e:
+                self.cb_console.append(f"\n ERROR EN EL PROCESO: {e}\n")
+        # Ejecutamos en un hilo para no congelar la UI
+        worker = FixtureWorker(process_reset)
+        QThreadPool.globalInstance().start(worker)
+    
     # ============================================================
     # CHECK AB LOG REALTIME
     # ============================================================
 
     def _check_ab_log_realtime(self):
-        """Revisa el log. Si no hay falla clara, pregunta por los LEDs."""
- 
-        # Usar el buffer completo en lugar del texto visible
+        """Revisa el log en tiempo real para determinar si es Modo 1/2 (sin log) o Modo 3/4 (con log)."""
         ab_log = "".join(self.ab_log_buffer)
         if not ab_log:
             ab_log = self.ab_console.toPlainText()
@@ -550,15 +629,15 @@ class AnalysisView(QWidget):
         tiempo_transcurrido = time.time() - self._diag_start_time
  
         # ============================================================
-        # 1. Detección temprana del prompt de Linux -> PASS
+        # 1. Arranque exitoso (Falsa alarma)
         # ============================================================
         prompt_patterns = [
             r"root@harman-si-intel-plk",
             r"root@.*:~#",
             r"login:",
-            r"init_connection",          # NUEVO: El sistema ya está en el prompt
-            r"No route to host",          # NUEVO: El sistema ya está en el prompt
-            r"Re-init conn",              # NUEVO: El sistema ya está en el prompt
+            r"init_connection",
+            r"No route to host",
+            r"Re-init conn",
         ]
         for pattern in prompt_patterns:
             if re.search(pattern, ab_log, re.IGNORECASE):
@@ -566,101 +645,127 @@ class AnalysisView(QWidget):
                 self._show_diagnostic_result({
                     "mode": "Falla FALSA",
                     "status": "PASS",
-                    "diagnosis": "Arranque de la AB exitoso. Sistema de memoria y alimentación OK.",
+                    "diagnosis": "Arranque de la AB exitoso.",
                     "action": "Ninguna."
                 })
                 return
  
         # ============================================================
-        # 2. Detección de fallas FATALES (irreversibles) -> Detener inmediatamente
+        # 2. Modo 3 y 4: Detección Temprana en el Log
         # ============================================================
-        fallas_fatales = [
-            r"EXCEPTION\s*#\d+",
-            r"KERNEL PANIC",
-            r"ACPI MEMORY OR I/O RESET_REG",
-            r"MACHINE CHECK EXCEPTION",
+        # Si detectamos un Kernel Panic o un fallo de memoria (Modo 4)
+        fallas_modo_4 = [
+            r"MACHINE CHECK EXCEPTION", 
             r"NO MEMORY DETECTED",
+            r"ACPI MEMORY or I/O RESET_REG"
         ]
-        for pattern in fallas_fatales:
+        for pattern in fallas_modo_4:
             if re.search(pattern, ab_log, re.IGNORECASE):
                 self._diag_timer.stop()
-                result = DiagnosticEngine.analyze_ab_log_only(ab_log)
-                self._show_diagnostic_result(result)
+                self._show_diagnostic_result({
+                    "mode": "04",
+                    "status": "FAIL",
+                    "diagnosis": "Falla de Hardware en Memoria/Procesador (ACPI/MCE).",
+                    "action": "Reprogramar ABL."
+                })
+                return
+
+        # Si vemos que pasó el MRC pero no llegó al prompt (Modo 3)
+        # Asumimos que si no es Modo 4 y ya pasó el MRC, es Modo 3.
+        if "MRC" in ab_log.upper():
+            # Si ya pasaron 35s y no llegó al prompt, se considera colgado en el MRC
+            if tiempo_transcurrido > 35:
+                self._diag_timer.stop()
+                self._show_diagnostic_result({
+                    "mode": "03",
+                    "status": "FAIL",
+                    "diagnosis": "Falla en el paso del MRC (Memory Reference Code).",
+                    "action": "Revisar memorias RAM / Contacto de la LGA."
+                })
                 return
  
         # ============================================================
-        # 3. Si pasaron 35 segundos sin prompt ni falla fatal,
-        #    analizamos el log (puede ser un caso ambiguo).
-        #    Aumentamos a 35s porque el arranque de Linux puede tardar.
+        # 3. Modo 1 y 2: Sin log / Sin evidencia suficiente
         # ============================================================
         if tiempo_transcurrido > 35:
             self._diag_timer.stop()
- 
-            if not ab_log.strip() or len(ab_log) < 50:
-                self.cb_console.append("\n[DIAGNOSTIC]  No se recibió log de la AB en 35s.")
-                self.cb_console.append("[DIAGNOSTIC] Solicitando estado de LEDs para diagnóstico...")
- 
-                dialog = LedSelectorDialog(self)
-                if dialog.exec():
-                    led_d62, led_d65 = dialog.get_selection()
-                    result = DiagnosticEngine.analyze_with_leds(ab_log, led_d62, led_d65)
-                    self._show_diagnostic_result(result)
-                else:
-                    self.cb_console.append("\n[DIAGNOSTIC] Diagnóstico cancelado por el operador.")
-                return
- 
-            result = DiagnosticEngine.analyze_ab_log_only(ab_log)
- 
-            if result["status"] != "UNKNOWN":
-                self._show_diagnostic_result(result)
-                return
- 
-            self.cb_console.append("[DIAGNOSTIC] Log no concluyente. Solicitando estado de LEDs...")
+            self.cb_console.append("\n[DIAGNOSTIC] Tiempo de espera agotado.")
+            self.cb_console.append("[DIAGNOSTIC] No hay evidencia de MRC ni CSE en el log.")
+            self.cb_console.append("[DIAGNOSTIC] Solicitando estado de LEDs (Solo para Modos 1 y 2)...")
             dialog = LedSelectorDialog(self)
+            # Personalizamos el título y el mensaje del diálogo antes de mostrarlo
+            dialog.setWindowTitle("Diagnóstico AB - Modos 1 y 2")
             if dialog.exec():
                 led_d62, led_d65 = dialog.get_selection()
-                result = DiagnosticEngine.analyze_with_leds(ab_log, led_d62, led_d65)
-                self._show_diagnostic_result(result)
+                # Validación extra por si el operador selecciona que todo está en LOW
+                if led_d62 == "LOW" and led_d65 == "LOW":
+                    self.cb_console.append("\n[DIAGNOSTIC] LEDs en LOW/LOW. La placa parece estar apagada.")
+                    self._show_diagnostic_result({
+                        "mode": "04",
+                        "status": "FAIL",
+                        "diagnosis": "La placa se apagó por completo sin generar log de CSE. Posible Modo 04.",
+                        "action": "Verificar si requiere reprogramación de ABL."
+                    })
+                else:
+                    result = DiagnosticEngine.analyze_with_leds(ab_log, led_d62, led_d65)
+                    self._show_diagnostic_result(result)
             else:
                 self.cb_console.append("\n[DIAGNOSTIC] Diagnóstico cancelado por el operador.")
- 
- 
-
     def _show_diagnostic_result(self, result):
         """Muestra el resultado final en la consola y en una ventana emergente simplificada."""
-
+        
         # 1. Escribir en la consola de la CB
         self.cb_console.append("\n" + "="*50)
         self.cb_console.append(f"🏥 DIAGNÓSTICO AUTOMÁTICO")
         self.cb_console.append(f"Modo de Falla: {result['mode']}")
         self.cb_console.append(f"Error: {result['diagnosis']}")
         self.cb_console.append("="*50 + "\n")
-
+ 
         # 2. Mostrar la ventana emergente final
         msg_final = QMessageBox()
-
-        if result['status'] == "FAIL":
-            msg_final.setIcon(QMessageBox.Critical)
-            msg_final.setWindowTitle("Falla Detectada")
-        elif result['status'] == "PASS":
+        
+        # ============================================================
+        # LÓGICA DE APARIENCIA SEGÚN EL RESULTADO
+        # ============================================================
+        if result['status'] == "PASS":
             msg_final.setIcon(QMessageBox.Information)
             msg_final.setWindowTitle("Prueba Exitosa")
+            msg_final.setText(f"<b>Modo de Falla:</b> {result['mode']}")
+            msg_final.setInformativeText("Arranque correcto.")
+            
+        elif result['mode'] == "04":
+            # --- CASO ESPECÍFICO: MODO 04 ---
+            msg_final.setIcon(QMessageBox.Warning) # Amarillo (Advertencia)
+            msg_final.setWindowTitle("Modo 04 Detectado")
+            msg_final.setText("<b>Hardware Error: Intel Processor (Mode 04)</b>")
+            # NUEVO TEXTO DE AVISO DE REPROGRAMACIÓN
+            msg_final.setInformativeText(
+                "<b>¿Qué hacer ahora?</b>\n"
+                "1. La fixtura se apagará en aproximadamente 1 minuto.\n"
+                "2. Presiona el botón <b>'RESET MODE 04 (ABL)'</b> en la barra superior.\n"
+                "3. Sigue las instrucciones en pantalla para reprogramar la ABL.\n\n"
+                "<i>(Nota: Si no reprogramas el ABL, la fixtura no podra conectarse a otras LGAs).</i>"
+            )
+            
+        elif result['status'] == "FAIL":
+            # --- OTROS FALLOS ---
+            msg_final.setIcon(QMessageBox.Critical) # Rojo (Error)
+            msg_final.setWindowTitle("Falla Detectada")
+            msg_final.setText(f"<b>Modo de Falla:</b> {result['mode']}")
+            
+            if result['mode'] == "UNKNOWN":
+                msg_final.setInformativeText("No se pudo identificar el error. Requiere análisis manual.")
+            else:
+                msg_final.setInformativeText(f"<b>Error:</b>\n{result['diagnosis']}")
+                
         else:
             msg_final.setIcon(QMessageBox.Warning)
             msg_final.setWindowTitle("Resultado Desconocido")
-
-        # Mostramos solo el Modo y el Error (sin sugerencias)
-        msg_final.setText(f"<b>Modo de Falla:</b> {result['mode']}")
-
-        if result['status'] == "PASS":
-            msg_final.setInformativeText("Arranque correcto.")
-        elif result['mode'] == "UNKNOWN":
-            msg_final.setInformativeText("No se pudo identificar el error. Requiere análisis manual.")
-        else:
-            msg_final.setInformativeText(f"<b>Error:</b>\n{result['diagnosis']}")
-
+            msg_final.setText(f"<b>Modo de Falla:</b> {result['mode']}")
+            msg_final.setInformativeText("Diagnóstico no concluyente.")
+ 
         msg_final.exec()
-
+ 
     # ============================================================
     # SAVE LOG
     # ============================================================

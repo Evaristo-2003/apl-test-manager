@@ -107,17 +107,8 @@ class DiagnosticEngine:
     @staticmethod
     def analyze_with_leds(log_text: str, led_d62: str, led_d65: str) -> dict:
         """
-        FILTRO 2: Se usa solo si el log no fue concluyente. Analiza los LEDs.
+        FILTRO 2: Se usa SOLO para detectar Modos 1 y 2 (Fallas que no arrojan log).
         """
-        # Modo 04 por LEDs (Se apagaron por completo)
-        if led_d62 == "LOW" and led_d65 == "LOW":
-            return {
-                "mode": "04",
-                "status": "FAIL",
-                "diagnosis": "Daño en el procesador Intel (D62 LOW, D65 LOW). El sistema se apagó después del DID.",
-                "action": "Reemplazar el procesador Intel (IC10500)."
-            }
- 
         # Modo 01: Falla de PMIC (D62 High, D65 Low)
         if led_d62 == "HIGH" and led_d65 == "LOW":
             return {
@@ -126,7 +117,6 @@ class DiagnosticEngine:
                 "diagnosis": "Falla de alimentación (PMIC). D62 HIGH, D65 LOW. La placa enciende pero no hay comunicación RH850.",
                 "action": "Revisar voltajes (VDDQ, VCC). Reemplazar PMIC (IC10750)."
             }
- 
         # Modo 02: Falla de Regulador (D62 High, D65 High)
         elif led_d62 == "HIGH" and led_d65 == "HIGH":
             return {
@@ -135,12 +125,11 @@ class DiagnosticEngine:
                 "diagnosis": "Falla de comunicación con RH850. D62 HIGH, D65 HIGH.",
                 "action": "Revisar Regulador (IC10851) y líneas de comunicación del procesador."
             }
- 
-        # Si el operador seleccionó cosas que no tienen sentido
+        # Si los LEDs están en LOW/LOW, o si el operador no seleccionó nada
         return {
             "mode": "UNKNOWN",
             "status": "UNKNOWN",
-            "diagnosis": "No se pudo identificar el error con los datos actuales.",
-            "action": "Requiere análisis manual."
+            "diagnosis": "La AB está apagada o no hay voltaje (D62 LOW, D65 LOW). No se puede determinar Modo 1 o 2.",
+            "action": "Verificar alimentación de la fixtura o si la placa entró en Modo 04."
         }
  

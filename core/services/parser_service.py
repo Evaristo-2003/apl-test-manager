@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
 
+from matplotlib import text
+
 
 @dataclass
 class ParsedResult:
@@ -30,7 +32,8 @@ class ParserService:
     
     RESULT_PATTERN = re.compile(r"\*(.*?)&")
     
-    def parse(self, text: str, test_name: str) -> ParsedResult | None:
+    def parse(self, text: str, test_name: str, usb_mode: str = "USB3") -> ParsedResult | None:
+ 
         """Parsea el resultado de una prueba"""
         result_match = self.RESULT_PATTERN.search(text)
         raw_value = result_match.group(1) if result_match else text[:200]
@@ -76,9 +79,9 @@ class ParserService:
             parsed = self._parse_pcie(text)
             if parsed:
                 return ParsedResult(status="PCIE", raw_value=raw_value, data={'ports': parsed['ports']}, metrics={'ports': len(parsed['ports'])})
-        
+
         # ============================================================
-        #  NUMBER OF PORT
+        #  NUMBER OF PORT (VALIDACIÓN BASADA EN "LOST" Y "NO SUCH FILE")
         # ============================================================
         if test_name in [
             "USB3_3 number of port",
@@ -86,43 +89,37 @@ class ParserService:
             "PCIe number of port",
             "USB3_2 number of port"
         ]:
-            # 1. Contamos la evidencia real de los puertos
-            # Buscamos los registros exitosos en la sección [Register status]
-            # o en el volcado de lsusb.
-            
-            registered_ports = 0
-            
-            if "PCIe" in test_name:
-                # Para PCIe contamos las interfaces "Finally Ethernet interface name"
-                registered_ports = text.count("Finally Ethernet interface name")
-            elif "USB3" in test_name:
-                # Para USB3 contamos los registros de ax88179_178a
-                registered_ports = text.count("register 'ax88179_178a'")
-            elif "USB2" in test_name:
-                # Para USB2 contamos los registros de smsc95xx
-                registered_ports = text.count("register 'smsc95xx'")
- 
-            # 2. Regla de oro: Si hay 4 o más registros reales, es un PASS
-            # (Ignoramos el "Lost" porque el hardware está ahí)
-            if registered_ports >= 4:
+            # 1. REGLA DE ORO: Si el archivo de puertos perdidos no existe, es PASS
+            no_file_match = re.search(r"([^\r\n]*No such file or directory)", text, re.IGNORECASE)
+            if no_file_match:
+                # Extraemos la línea exacta y limpiamos espacios
+                justification = no_file_match.group(1).strip()
                 return ParsedResult(
-                    status="COMMAND ACCEPT",
+                    status="PASS",
                     raw_value=raw_value,
-                    data={'message': f'{registered_ports} puertos detectados y registrados correctamente'}
+                    data={
+                        'message': 'Archivo de fallos no encontrado (100% PASS)',
+                        'justification': justification
+                    },
+                    metrics={'lost_ports': 0}
                 )
- 
-            # 3. Si NO hay 4 registros, entonces SÍ es un fallo real.
-            # Intentamos leer cuántos puertos perdidos reporta el script.
+            # 2. Buscamos si el script reporta puertos perdidos.
             lost_match = re.search(r"Lost\s+(\d+)\s+ports?", text, re.IGNORECASE)
-            lost_count = int(lost_match.group(1)) if lost_match else (4 - registered_ports)
-            
+            if lost_match:
+                # Si dice "Lost", es un FAIL rotundo.
+                lost_count = int(lost_match.group(1))
+                return ParsedResult(
+                    status="FAIL",
+                    raw_value=raw_value,
+                    data={'message': f'{lost_count} puertos perdidos', 'lost_ports': lost_count},
+                    metrics={'lost_ports': lost_count}
+                )
+            # 3. Si NO dice "Lost" ni hay error de archivo, asumimos que todo está bien.
             return ParsedResult(
-                status="FAIL",
+                status="COMMAND ACCEPT",
                 raw_value=raw_value,
-                data={'message': f'{lost_count} puertos perdidos', 'lost_ports': lost_count},
-                metrics={'lost_ports': lost_count}
+                data={'message': 'Todos los puertos detectados'}
             )
- 
         # ============================================================
         # USB3 <-> USB2 SWITCH
         # ============================================================

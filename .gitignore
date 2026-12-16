@@ -23,14 +23,17 @@ wheels/
 .installed.cfg
 *.egg
 
-# PyInstaller
+# PyInstaller / Nuitka
 *.spec.bak
+output_installer/
+*.iss
 
 # IDE
 .vscode/
 .idea/
 *.swp
 *.swo
+.ruff_cache/
 
 # Logs y resultados
 logs/
@@ -43,10 +46,22 @@ results_*.html
 # Archivos temporales
 freeze.txt
 usb32.txt
+proyecto_exportado.*
+estructura.txt
+*_export.txt
+out.txt
 
 # SAPME
 output/
 
+# 🔒 LICENCIAS Y SEGURIDAD (CRÍTICO - NO SUBIR)
+private_key.pem
+license.lic
+
 # Sistema
 .DS_Store
 Thumbs.db
+desktop.ini
+
+sapme_page.html
+sfc_status.xml

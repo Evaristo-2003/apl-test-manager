@@ -126,16 +126,15 @@ class ResultsView(QWidget):
         self.btn_export = QPushButton("EXPORT RESULTS")
         self.btn_export.setStyleSheet(AppStyles.EXPORT_RESULTS_BUTTON)
         self.btn_export.setFixedWidth(180)
-        self.btn_export.setFixedHeight(36) # Altura fija para mantener simetría
-        self.btn_export.setCursor(Qt.PointingHandCursor) # Manito al pasar el mouse
+        self.btn_export.setFixedHeight(36)
+        self.btn_export.setCursor(Qt.PointingHandCursor) 
+        
  
         # Layout para centrar el botón
         button_layout = QHBoxLayout()
         button_layout.addStretch()
         button_layout.addWidget(self.btn_export)
         button_layout.addStretch()
- 
-        # Agregar al layout principal (no lo agregues suelto y luego en el HBox)
         layout.addLayout(button_layout)
  
         #

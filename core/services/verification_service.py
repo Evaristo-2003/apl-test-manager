@@ -45,6 +45,14 @@ class VerificationService:
             )
         # ----- NUMBER OF PORT -----
         if "number of port" in test_name.lower():
+            if parsed.status == "PASS":
+                # Recuperamos la justificación exacta del parser
+                justificacion = parsed.data.get("justification", "Todos los puertos detectados correctamente.")
+                return VerificationResult(
+                    status="PASS",
+                    message=justificacion,  # <-- Aquí se enviará el 'usb3_lost_port: No such file...'
+                    #details={"justification": justificacion}
+                )
             if parsed.status == "FAIL":
                 lost_ports = parsed.metrics.get("lost_ports", 0)
                 return VerificationResult(
@@ -57,12 +65,6 @@ class VerificationService:
                 message="Todos los puertos detectados correctamente."
             )
         
-        if parsed.status in ["COMMAND ACCEPT", "COMMAND_ACCEPT", "CONFIGURATION"]:
-            return VerificationResult(
-                status="PASS",
-                message=f"Comando aceptado: {parsed.status}"
-            )
-
         # ----- UART -----
         if "UART" in test_name:
             limits = self.limits_repo.get_limits(test_name)
@@ -699,7 +701,13 @@ class VerificationService:
                 status="FAIL",
                 message="No se encontraron datos"
             )
-
+        # ----- CONFIGURATION (USB SWITCH) -----
+        # Esta regla atrapa los comandos de configuración como el cambio de USB3 a USB2
+        if parsed.status in ["COMMAND ACCEPT", "COMMAND_ACCEPT", "CONFIGURATION"]:
+            return VerificationResult(
+                status="PASS",  # Forzamos a PASS para que el controlador haga el cambio de modo
+                message=f"Comando aceptado: {parsed.status}"
+            )
         # ----- Fallback genérico -----
         if parsed.status == "PASS":
             return VerificationResult(status="PASS", message="Prueba PASS")

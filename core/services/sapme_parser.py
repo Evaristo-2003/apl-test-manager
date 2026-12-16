@@ -5,6 +5,9 @@ import xml.etree.ElementTree as ET
 
 from bs4 import BeautifulSoup
 
+# NUEVO: Importamos la función segura para obtener la carpeta de datos
+from core.services.sapme_client import get_safe_data_dir
+
 
 def convert_value(value):
 
@@ -229,22 +232,21 @@ def parse_parametrics(
 
     html = data_node.text
 
-    with open(
-        "sapme_page.html",
-        "w",
-        encoding="utf-8"
-    ) as f:
+    # ============================================================
+    # CORREGIDO: Guardamos el html en la carpeta segura de Documentos
+    # (antes intentaba escribir en Program Files y fallaba con Errno 13)
+    # ============================================================
+    data_dir = get_safe_data_dir()
+    sapme_file = data_dir / "sapme_page.html"
+    with open(sapme_file, "w", encoding="utf-8") as f:
         f.write(html)
+
     soup = BeautifulSoup(
         html,
         "html.parser"
     )
 
-
     page_text = soup.get_text("\n")
-
- 
-
 
     print("=" * 80)
     table = soup.find(
